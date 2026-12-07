@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { API_URL, headers } from "../blank/api";
+import { API_URL, headers } from "../laravel-api/api";
 
 type Summary = {
   income: number;
