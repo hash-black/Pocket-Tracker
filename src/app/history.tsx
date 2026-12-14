@@ -1,165 +1,130 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { API_URL, headers } from "../laravel-api/api";
 
-type Expense = {
-  name: string;
-  amount: number;
-  date: string;
+type TxType = "income" | "expense" | "saving";
+
+type Transaction = {
+  id: number;
+  type: TxType;
+  amount: string; // Laravel sends decimals as strings, e.g. "250.00"
+  category: string | null;
+  note: string | null;
+  transaction_date: string;
+};
+
+const FILTERS: (TxType | "all")[] = ["all", "income", "expense", "saving"];
+
+const COLORS: Record<TxType, string> = {
+  income: "#16a34a",
+  expense: "#dc2626",
+  saving: "#2563eb",
+};
+
+const SIGNS: Record<TxType, string> = {
+  income: "+",
+  expense: "-",
+  saving: "→",
 };
 
 export default function History() {
-  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [items, setItems] = useState<Transaction[]>([]);
+  const [filter, setFilter] = useState<TxType | "all">("all");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const loadExpenses = async () => {
-      try {
-        const savedExpenses = await AsyncStorage.getItem("expenses");
+  useFocusEffect(
+    useCallback(() => {
+      const query = filter === "all" ? "" : `?type=${filter}`;
+      setLoading(true);
 
-        if (savedExpenses) {
-          setExpenses(JSON.parse(savedExpenses));
-        }
-      } catch (error) {
-        console.log("Error loading history:", error);
-      }
-    };
-
-    loadExpenses();
-  }, []);
-
-  const groupedExpenses: { [date: string]: Expense[] } = {};
-
-  expenses.forEach((expense) => {
-    if (!groupedExpenses[expense.date]) {
-      groupedExpenses[expense.date] = [];
-    }
-
-    groupedExpenses[expense.date].push(expense);
-  });
-
-  const dates = Object.keys(groupedExpenses).sort((a, b) => {
-    return new Date(b).getTime() - new Date(a).getTime();
-  });
+      fetch(`${API_URL}/transactions${query}`, { headers })
+        .then((res) => res.json())
+        .then((data) => {
+          setItems(data);
+          setError(null);
+        })
+        .catch((e) => setError(e.message))
+        .finally(() => setLoading(false));
+    }, [filter]),
+  );
 
   return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.title}>History</Text>
+    <View style={styles.container}>
+      <View style={styles.filterRow}>
+        {FILTERS.map((f) => (
+          <Pressable
+            key={f}
+            onPress={() => setFilter(f)}
+            style={[styles.filterBtn, filter === f && styles.filterBtnActive]}
+          >
+            <Text style={filter === f && styles.filterTextActive}>{f}</Text>
+          </Pressable>
+        ))}
+      </View>
 
-      {dates.length === 0 ? (
-        <Text style={styles.emptyText}>No expenses recorded yet.</Text>
+      {error ? (
+        <Text style={styles.error}>Could not reach the API: {error}</Text>
+      ) : loading ? (
+        <Text style={styles.empty}>Loading...</Text>
       ) : (
-        dates.map((date) => {
-          const dailyTotal = groupedExpenses[date].reduce(
-            (total, expense) => total + expense.amount,
-            0,
-          );
-
-          return (
-            <View key={date} style={styles.dateSection}>
-              <View style={styles.dateHeader}>
-                <Text style={styles.dateTitle}>{date}</Text>
-
-                <Text style={styles.dailyTotal}>₱{dailyTotal.toFixed(2)}</Text>
+        <FlatList
+          data={items}
+          keyExtractor={(item) => String(item.id)}
+          ListEmptyComponent={
+            <Text style={styles.empty}>No transactions yet.</Text>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.category}>
+                  {item.category ?? item.type}
+                </Text>
+                <Text style={styles.meta}>
+                  {item.transaction_date.slice(0, 10)}
+                  {item.note ? `  ·  ${item.note}` : ""}
+                </Text>
               </View>
-
-              {groupedExpenses[date].map((expense, index) => (
-                <View
-                  style={styles.expenseRow}
-                  key={`${expense.name}-${index}`}
-                >
-                  <Text style={styles.expenseName}>{expense.name}</Text>
-
-                  <Text style={styles.expenseAmount}>
-                    -₱{expense.amount.toFixed(2)}
-                  </Text>
-                </View>
-              ))}
+              <Text style={[styles.amount, { color: COLORS[item.type] }]}>
+                {SIGNS[item.type]} ₱{Number(item.amount).toFixed(2)}
+              </Text>
             </View>
-          );
-        })
+          )}
+        />
       )}
-
-      <Pressable style={styles.backButton} onPress={() => router.back()}>
-        <Text style={styles.backButtonText}>Back to Home</Text>
-      </Pressable>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 20,
-    paddingTop: 60,
-  },
-
-  title: {
-    fontSize: 30,
-    fontWeight: "bold",
-    marginBottom: 25,
-  },
-
-  dateSection: {
-    marginBottom: 25,
-    padding: 15,
-    borderRadius: 15,
-    backgroundColor: "#eeeeee",
-  },
-
-  dateHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-
-  dateTitle: {
-    fontSize: 17,
-    fontWeight: "bold",
-  },
-
-  dailyTotal: {
-    fontSize: 17,
-    fontWeight: "bold",
-  },
-
-  expenseRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#dddddd",
-  },
-
-  expenseName: {
-    fontSize: 16,
-  },
-
-  expenseAmount: {
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-
-  emptyText: {
-    textAlign: "center",
-    marginTop: 30,
-    fontSize: 16,
-    color: "#666666",
-  },
-
-  backButton: {
-    marginTop: 10,
-    marginBottom: 30,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: "#222222",
+    maxWidth: 560,
+    width: "100%",
+    alignSelf: "center",
+  },
+  filterRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  filterBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#ccc",
+  },
+  filterBtnActive: { backgroundColor: "#111", borderColor: "#111" },
+  filterTextActive: { color: "white" },
+  row: {
+    flexDirection: "row",
     alignItems: "center",
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
   },
-
-  backButtonText: {
-    color: "white",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
+  category: { fontSize: 16, fontWeight: "600" },
+  meta: { color: "gray", marginTop: 2 },
+  amount: { fontSize: 16, fontWeight: "bold" },
+  empty: { textAlign: "center", color: "gray", marginTop: 40 },
+  error: { color: "red", marginTop: 20 },
 });

@@ -1,73 +1,98 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { router } from "expo-router";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { API_URL, headers } from "../laravel-api/api";
 
-type Expense = {
-  name: string;
-  amount: number;
-  date: string;
-};
+type TxType = "income" | "expense" | "saving";
 
-export default function AddExpense() {
-  const [description, setDescription] = useState("");
+function todayLocal() {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+export default function AddTransaction() {
+  const router = useRouter();
+  const [type, setType] = useState<TxType>("expense");
   const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("");
+  const [note, setNote] = useState("");
+  const [date, setDate] = useState(todayLocal());
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  const saveExpense = async () => {
-    if (!description || !amount) {
-      alert("Please fill in all fields.");
-      return;
-    }
-
-    const newExpense: Expense = {
-      name: description,
-      amount: Number(amount),
-      date: new Date().toDateString(),
-    };
-
+  async function save() {
+    setError(null);
+    setSaving(true);
     try {
-      const savedExpenses = await AsyncStorage.getItem("expenses");
+      const res = await fetch(`${API_URL}/transactions`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          type,
+          amount,
+          category: category || null,
+          note: note || null,
+          transaction_date: date,
+        }),
+      });
+      const data = await res.json();
 
-      const currentExpenses: Expense[] = savedExpenses
-        ? JSON.parse(savedExpenses)
-        : [];
-
-      const updatedExpenses = [...currentExpenses, newExpense];
-
-      await AsyncStorage.setItem("expenses", JSON.stringify(updatedExpenses));
-
-      router.replace("/");
-    } catch (error) {
-      console.log("Error saving expense:", error);
-      alert("Something went wrong while saving the expense.");
+      if (!res.ok) {
+        // Laravel sends validation problems back as { message, errors }
+        setError(data.message ?? "Something went wrong");
+        return;
+      }
+      router.back();
+    } catch (e: any) {
+      setError("Could not reach the API");
+    } finally {
+      setSaving(false);
     }
-  };
+  }
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Add Expense</Text>
-
-      <Text style={styles.label}>Description</Text>
-
-      <TextInput
-        style={styles.input}
-        placeholder="Whut ya baught"
-        value={description}
-        onChangeText={setDescription}
-      />
+      <View style={styles.typeRow}>
+        {(["income", "expense", "saving"] as TxType[]).map((t) => (
+          <Pressable
+            key={t}
+            onPress={() => setType(t)}
+            style={[styles.typeBtn, type === t && styles.typeBtnActive]}
+          >
+            <Text style={type === t && styles.typeTextActive}>{t}</Text>
+          </Pressable>
+        ))}
+      </View>
 
       <Text style={styles.label}>Amount</Text>
-
       <TextInput
         style={styles.input}
-        placeholder="₱0.00"
-        keyboardType="numeric"
         value={amount}
         onChangeText={setAmount}
+        keyboardType="decimal-pad"
+        placeholder="0.00"
       />
 
-      <Pressable style={styles.saveButton} onPress={saveExpense}>
-        <Text style={styles.saveButtonText}>Save Expense</Text>
+      <Text style={styles.label}>Category</Text>
+      <TextInput
+        style={styles.input}
+        value={category}
+        onChangeText={setCategory}
+        placeholder="Food, Salary, Transport..."
+      />
+
+      <Text style={styles.label}>Note (optional)</Text>
+      <TextInput style={styles.input} value={note} onChangeText={setNote} />
+
+      <Text style={styles.label}>Date (YYYY-MM-DD)</Text>
+      <TextInput style={styles.input} value={date} onChangeText={setDate} />
+
+      {error && <Text style={styles.error}>{error}</Text>}
+
+      <Pressable style={styles.saveBtn} onPress={save} disabled={saving}>
+        <Text style={styles.saveText}>{saving ? "Saving..." : "Save"}</Text>
       </Pressable>
     </View>
   );
@@ -77,41 +102,36 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 20,
-    paddingTop: 60,
+    maxWidth: 480,
+    width: "100%",
+    alignSelf: "center",
   },
-
-  title: {
-    fontSize: 30,
-    fontWeight: "bold",
-    marginBottom: 30,
-  },
-
-  label: {
-    fontSize: 16,
-    fontWeight: "bold",
-    marginBottom: 8,
-    marginTop: 15,
-  },
-
-  input: {
+  typeRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
+  typeBtn: {
+    flex: 1,
+    padding: 10,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#cccccc",
-    borderRadius: 10,
-    padding: 15,
-    fontSize: 16,
-  },
-
-  saveButton: {
-    marginTop: 30,
-    backgroundColor: "#222222",
-    padding: 16,
-    borderRadius: 12,
+    borderColor: "#ccc",
     alignItems: "center",
   },
-
-  saveButtonText: {
-    color: "white",
+  typeBtnActive: { backgroundColor: "#111", borderColor: "#111" },
+  typeTextActive: { color: "white" },
+  label: { marginTop: 12, marginBottom: 4, color: "gray" },
+  input: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 8,
+    padding: 10,
     fontSize: 16,
-    fontWeight: "bold",
   },
+  error: { color: "red", marginTop: 12 },
+  saveBtn: {
+    backgroundColor: "#111",
+    padding: 14,
+    borderRadius: 8,
+    alignItems: "center",
+    marginTop: 24,
+  },
+  saveText: { color: "white", fontWeight: "bold" },
 });
