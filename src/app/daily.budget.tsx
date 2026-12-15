@@ -10,7 +10,7 @@ import {
     View,
 } from "react-native";
 import { API_URL, authenticatedHeaders } from "../laravel-api/api";
-import { styles } from "./budget.styles";
+import { styles } from "./daily.style";
 
 type BudgetData = {
   date: string;
