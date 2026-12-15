@@ -10,6 +10,7 @@ import {
     View,
 } from "react-native";
 import { API_URL, authenticatedHeaders } from "../laravel-api/api";
+import { styles } from "./profile.styles";
 
 type User = {
   id: number;
@@ -50,7 +51,8 @@ export default function Profile() {
             throw new Error("Unable to load your profile.");
           }
 
-          const userData: User = await response.json();
+          const responseData = await response.json();
+          const userData: User = responseData.user;
 
           if (active) {
             setUser(userData);
@@ -106,19 +108,23 @@ export default function Profile() {
 
   if (loading) {
     return (
-      <View>
-        <ActivityIndicator />
-        <Text>Loading profile...</Text>
+      <View style={styles.center}>
+        <ActivityIndicator color="#83B982" size="large" />
+        <Text style={styles.loadingText}>Loading profile...</Text>
       </View>
     );
   }
 
   if (error) {
     return (
-      <View>
-        <Text>{error}</Text>
-        <Pressable onPress={() => router.replace("/")}>
-          <Text>Back to Dashboard</Text>
+      <View style={styles.center}>
+        <Text style={styles.error}>{error}</Text>
+
+        <Pressable
+          style={styles.backButton}
+          onPress={() => router.replace("/")}
+        >
+          <Text style={styles.backButtonText}>Back to Dashboard</Text>
         </Pressable>
       </View>
     );
@@ -126,56 +132,99 @@ export default function Profile() {
 
   if (!user) {
     return (
-      <View>
-        <Text>No profile information available.</Text>
+      <View style={styles.center}>
+        <Text style={styles.error}>No profile information available.</Text>
       </View>
     );
   }
 
+  const displayName = user.name || "User";
+  const displayEmail = user.email || "No email available";
+  const initial = displayName.trim().charAt(0).toUpperCase() || "U";
+
   return (
-    <ScrollView>
-      {/* Profile Header */}
-      <View>
-        <Text>My Profile</Text>
-        <Text>Manage your account information.</Text>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.container}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.brand}>POCKETTRACK</Text>
+        <Text style={styles.heading}>My Profile</Text>
+        <Text style={styles.subtitle}>Manage your account information.</Text>
       </View>
 
-      {/* User Information */}
-      <View>
-        <Text>Account Information</Text>
-
-        <View>
-          <Text>Full Name</Text>
-          <Text>{user.name}</Text>
+      {/* Profile Card */}
+      <View style={styles.profileCard}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{initial}</Text>
         </View>
 
-        <View>
-          <Text>Email Address</Text>
-          <Text>{user.email}</Text>
+        <Text style={styles.profileName}>{displayName}</Text>
+        <Text style={styles.profileEmail}>{displayEmail}</Text>
+      </View>
+
+      {/* Account Information */}
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Account Information</Text>
+
+        <View style={styles.infoItem}>
+          <Text style={styles.infoLabel}>FULL NAME</Text>
+          <Text style={styles.infoValue}>{displayName}</Text>
         </View>
 
-        <View>
-          <Text>Account ID</Text>
-          <Text>{user.id}</Text>
+        <View style={styles.divider} />
+
+        <View style={styles.infoItem}>
+          <Text style={styles.infoLabel}>EMAIL ADDRESS</Text>
+          <Text style={styles.infoValue}>{displayEmail}</Text>
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.infoItem}>
+          <Text style={styles.infoLabel}>ACCOUNT ID</Text>
+          <Text style={styles.infoValue}>{user.id}</Text>
         </View>
       </View>
 
       {/* Account Security */}
-      <View>
-        <Text>Account Security</Text>
-        <Text>Your account is protected by Laravel authentication.</Text>
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Account Security</Text>
+
+        <View style={styles.securityRow}>
+          <View style={styles.securityIcon}>
+            <Text style={styles.securityIconText}>✓</Text>
+          </View>
+
+          <View style={{ flex: 1 }}>
+            <Text style={styles.securityTitle}>Account Protected</Text>
+            <Text style={styles.securityDescription}>
+              Your account is protected by Laravel authentication.
+            </Text>
+          </View>
+        </View>
       </View>
 
-      {/* Navigation */}
-      <View>
-        <Pressable onPress={() => router.replace("/")}>
-          <Text>Back to Dashboard</Text>
-        </Pressable>
+      {/* Buttons */}
+      <Pressable style={styles.backButton} onPress={() => router.replace("/")}>
+        <Text style={styles.backButtonText}>Back to Dashboard</Text>
+      </Pressable>
 
-        <Pressable onPress={logout} disabled={loggingOut}>
-          <Text>{loggingOut ? "Logging out..." : "Log Out"}</Text>
-        </Pressable>
-      </View>
+      <Pressable
+        style={styles.logoutButton}
+        onPress={logout}
+        disabled={loggingOut}
+      >
+        <Text style={styles.logoutButtonText}>
+          {loggingOut ? "Logging out..." : "Log Out"}
+        </Text>
+      </Pressable>
+
+      <Text style={styles.footer}>
+        PocketTrack · Manage your finances with confidence.
+      </Text>
     </ScrollView>
   );
 }
