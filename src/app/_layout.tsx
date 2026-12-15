@@ -11,6 +11,7 @@ export default function RootLayout() {
       <Stack.Screen name="budget" options={{ title: "Budget Management" }} />
 
       <Stack.Screen name="history" options={{ title: "History" }} />
+      <Stack.Screen name="profile" options={{ title: "My Profile" }} />
     </Stack>
   );
 }
