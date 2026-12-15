@@ -8,6 +8,7 @@ export default function RootLayout() {
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
 
       <Stack.Screen name="add-expense" options={{ title: "Add transaction" }} />
+      <Stack.Screen name="budget" options={{ title: "Budget Management" }} />
 
       <Stack.Screen name="history" options={{ title: "History" }} />
     </Stack>
