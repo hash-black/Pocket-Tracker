@@ -1,7 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { API_URL, authenticatedHeaders } from "../laravel-api/api";
 import { styles } from "./index.styles";
 
@@ -42,6 +48,15 @@ type BudgetData = {
   status: "not_set" | "within_budget" | "exceeded";
 };
 
+type Transaction = {
+  id: number;
+  type: "income" | "expense" | "saving";
+  amount: string | number;
+  category: string | null;
+  note: string | null;
+  transaction_date: string;
+};
+
 const money = (amount: number) =>
   `₱${amount.toLocaleString("en-PH", {
     minimumFractionDigits: 2,
@@ -58,6 +73,9 @@ export default function Index() {
   const [categoryBreakdown, setCategoryBreakdown] =
     useState<CategoryBreakdown | null>(null);
   const [budgetData, setBudgetData] = useState<BudgetData | null>(null);
+  const [recentTransactions, setRecentTransactions] = useState<Transaction[]>(
+    [],
+  );
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -94,52 +112,49 @@ export default function Index() {
             throw new Error("Unable to verify your Laravel account.");
           }
 
-          const summaryResponse = await fetch(`${API_URL}/summary`, {
-            headers: authHeaders,
-          });
+          const [
+            summaryResponse,
+            monthlyResponse,
+            categoryResponse,
+            budgetResponse,
+            transactionsResponse,
+          ] = await Promise.all([
+            fetch(`${API_URL}/summary`, { headers: authHeaders }),
+            fetch(`${API_URL}/monthly-summary`, { headers: authHeaders }),
+            fetch(`${API_URL}/category-breakdown`, { headers: authHeaders }),
+            fetch(`${API_URL}/budget`, { headers: authHeaders }),
+            fetch(`${API_URL}/transactions`, { headers: authHeaders }),
+          ]);
 
           if (!summaryResponse.ok) {
             throw new Error("Could not load your financial summary.");
           }
-
-          const summaryData: Summary = await summaryResponse.json();
-
-          const monthlyResponse = await fetch(`${API_URL}/monthly-summary`, {
-            headers: authHeaders,
-          });
-
           if (!monthlyResponse.ok) {
             throw new Error("Could not load your monthly overview.");
           }
-
-          const monthlyData: MonthlySummary = await monthlyResponse.json();
-
-          const categoryResponse = await fetch(
-            `${API_URL}/category-breakdown`,
-            { headers: authHeaders },
-          );
-
           if (!categoryResponse.ok) {
             throw new Error("Could not load your expense categories.");
           }
-
-          const categoryData: CategoryBreakdown = await categoryResponse.json();
-
-          const budgetResponse = await fetch(`${API_URL}/budget`, {
-            headers: authHeaders,
-          });
-
           if (!budgetResponse.ok) {
             throw new Error("Could not load your monthly budget.");
           }
+          if (!transactionsResponse.ok) {
+            throw new Error("Could not load recent transactions.");
+          }
 
+          const summaryData: Summary = await summaryResponse.json();
+          const monthlyData: MonthlySummary = await monthlyResponse.json();
+          const categoryData: CategoryBreakdown = await categoryResponse.json();
           const budgetResult: BudgetData = await budgetResponse.json();
+          const transactionData: Transaction[] =
+            await transactionsResponse.json();
 
           if (active) {
             setSummary(summaryData);
             setMonthlySummary(monthlyData);
             setCategoryBreakdown(categoryData);
             setBudgetData(budgetResult);
+            setRecentTransactions(transactionData.slice(0, 5));
           }
         } catch (e) {
           if (active) {
@@ -163,6 +178,7 @@ export default function Index() {
   if (loading) {
     return (
       <View style={styles.center}>
+        <ActivityIndicator color="#83B982" size="large" />
         <Text style={styles.loadingText}>
           Loading your PocketTrack dashboard...
         </Text>
@@ -174,6 +190,12 @@ export default function Index() {
     return (
       <View style={styles.center}>
         <Text style={styles.error}>{error}</Text>
+        <Pressable
+          style={styles.retryButton}
+          onPress={() => router.replace("/")}
+        >
+          <Text style={styles.retryButtonText}>Try Again</Text>
+        </Pressable>
       </View>
     );
   }
@@ -208,69 +230,80 @@ export default function Index() {
       <View style={styles.header}>
         <View>
           <Text style={styles.brand}>POCKETTRACK</Text>
-          <Text style={styles.greeting}>Your finances</Text>
+          <Text style={styles.greeting}>Your finances, simplified.</Text>
         </View>
 
-        <View style={styles.headerIcon}>
-          <Text style={styles.headerIconText}>₱</Text>
-        </View>
+        <Pressable
+          style={styles.profileButton}
+          onPress={() => router.push("/profile")}
+          accessibilityRole="button"
+          accessibilityLabel="Open profile"
+        >
+          <Text style={styles.profileIcon}>👤</Text>
+        </Pressable>
       </View>
 
-      {/* Overall Balance */}
+      {/* Available Balance */}
       <View style={styles.balanceCard}>
-        <Text style={styles.balanceLabel}>Available Balance</Text>
+        <View style={styles.balanceTopRow}>
+          <Text style={styles.balanceLabel}>Available Balance</Text>
+          <Text style={styles.balanceCurrency}>PHP (₱)</Text>
+        </View>
 
         <Text style={styles.balanceAmount}>{money(summary.balance)}</Text>
 
-        <View style={styles.divider} />
+        <View style={styles.balanceDivider} />
 
-        <View style={styles.overallRow}>
-          <View style={styles.overallItem}>
-            <Text style={styles.overallLabel}>Income</Text>
-            <Text style={[styles.overallAmount, styles.income]}>
-              {money(summary.income)}
-            </Text>
+        <View style={styles.balanceStats}>
+          <View style={styles.balanceStat}>
+            <Text style={styles.statLabel}>Income</Text>
+            <Text style={styles.income}>{money(summary.income)}</Text>
           </View>
 
-          <View style={styles.overallItem}>
-            <Text style={styles.overallLabel}>Expenses</Text>
-            <Text style={[styles.overallAmount, styles.expense]}>
-              {money(summary.expense)}
-            </Text>
+          <View style={styles.balanceStat}>
+            <Text style={styles.statLabel}>Expenses</Text>
+            <Text style={styles.expense}>{money(summary.expense)}</Text>
           </View>
 
-          <View style={styles.overallItem}>
-            <Text style={styles.overallLabel}>Savings</Text>
-            <Text style={[styles.overallAmount, styles.saving]}>
-              {money(summary.saving)}
-            </Text>
+          <View style={styles.balanceStat}>
+            <Text style={styles.statLabel}>Savings</Text>
+            <Text style={styles.saving}>{money(summary.saving)}</Text>
           </View>
         </View>
       </View>
 
       {/* Quick Actions */}
-      <View style={styles.quickActions}>
-        <Pressable
-          style={styles.actionButton}
-          onPress={() => router.push("/add-expense")}
-        >
-          <Text style={styles.actionPlus}>＋</Text>
-          <Text style={styles.actionText}>Add Transaction</Text>
-        </Pressable>
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Quick Actions</Text>
 
-        <Pressable
-          style={styles.actionButtonSecondary}
-          onPress={() => router.push("/history")}
-        >
-          <Text style={styles.actionHistory}>↗</Text>
-          <Text style={styles.actionText}>History</Text>
-        </Pressable>
+        <View style={styles.quickActions}>
+          <Pressable
+            style={styles.primaryAction}
+            onPress={() => router.push("/add-expense")}
+          >
+            <Text style={styles.primaryActionIcon}>＋</Text>
+            <Text style={styles.primaryActionText}>Add Transaction</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.secondaryAction}
+            onPress={() => router.push("/history")}
+          >
+            <Text style={styles.secondaryActionIcon}>↗</Text>
+            <Text style={styles.secondaryActionText}>History</Text>
+          </Pressable>
+        </View>
       </View>
 
       {/* Monthly Overview */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
-          <Text style={styles.sectionTitle}>Monthly Overview</Text>
+          <View>
+            <Text style={styles.sectionTitle}>Monthly Overview</Text>
+            <Text style={styles.mutedLabel}>
+              Your current month at a glance
+            </Text>
+          </View>
           <Text style={styles.monthTag}>
             {monthlySummary.current_month_label}
           </Text>
@@ -291,14 +324,13 @@ export default function Index() {
           <Text style={styles.saving}>{money(current.saving)}</Text>
         </View>
 
-        <View style={styles.divider} />
+        <View style={styles.cardDivider} />
 
         <View style={styles.monthRow}>
           <Text style={styles.totalLabel}>Monthly Balance</Text>
           <Text style={styles.totalAmount}>{money(current.balance)}</Text>
         </View>
 
-        {/* Previous Month */}
         <View style={styles.previousCard}>
           <Text style={styles.previousTitle}>
             Previous Month · {monthlySummary.previous_month_label}
@@ -329,63 +361,89 @@ export default function Index() {
       {/* Budget Overview */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
-          <Text style={styles.sectionTitle}>Monthly Budget</Text>
-          <Text style={styles.monthTag}>
-            {budgetData.month} {budgetData.year}
-          </Text>
-        </View>
+          <View>
+            <Text style={styles.sectionTitle}>Monthly Budget</Text>
+            <Text style={styles.mutedLabel}>
+              {budgetData.month} {budgetData.year}
+            </Text>
+          </View>
 
-        <Text style={styles.budgetAmount}>{money(budgetData.budget)}</Text>
-        <Text style={styles.mutedLabel}>Total monthly budget</Text>
-
-        <View style={styles.progressBackground}>
           <View
             style={[
-              styles.progressFill,
-              {
-                width: `${budgetProgress}%`,
-                backgroundColor: budgetColor,
-              },
+              styles.statusBadge,
+              { backgroundColor: budgetColor + "20" },
             ]}
-          />
+          >
+            <Text style={[styles.statusText, { color: budgetColor }]}>
+              {budgetData.status === "not_set"
+                ? "Not set"
+                : budgetData.status === "exceeded"
+                  ? "Exceeded"
+                  : "On track"}
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.monthRow}>
-          <Text style={styles.rowLabel}>
-            {budgetData.percentage_used.toFixed(1)}% used
-          </Text>
-          <Text style={styles.expense}>{money(budgetData.spent)} spent</Text>
-        </View>
+        {budgetData.status === "not_set" ? (
+          <View style={styles.budgetEmpty}>
+            <Text style={styles.budgetEmptyText}>
+              Set a monthly budget to start tracking your spending.
+            </Text>
+          </View>
+        ) : (
+          <>
+            <Text style={styles.budgetAmount}>{money(budgetData.budget)}</Text>
+            <Text style={styles.mutedLabel}>Your monthly spending limit</Text>
 
-        <View style={styles.divider} />
+            <View style={styles.progressBackground}>
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    width: `${budgetProgress}%`,
+                    backgroundColor: budgetColor,
+                  },
+                ]}
+              />
+            </View>
 
-        <View style={styles.monthRow}>
-          <Text style={styles.rowLabel}>Remaining budget</Text>
-          <Text style={{ color: budgetColor, fontWeight: "700" }}>
-            {money(budgetData.remaining)}
-          </Text>
-        </View>
+            <View style={styles.monthRow}>
+              <Text style={styles.rowLabel}>
+                {budgetData.percentage_used.toFixed(1)}% used
+              </Text>
+              <Text style={styles.expense}>
+                {money(budgetData.spent)} spent
+              </Text>
+            </View>
 
-        <Text style={[styles.budgetStatus, { color: budgetColor }]}>
-          {budgetData.status === "not_set"
-            ? "No budget set"
-            : budgetData.status === "exceeded"
-              ? "Budget exceeded"
-              : "Within budget"}
-        </Text>
+            <View style={styles.budgetRemaining}>
+              <Text style={styles.rowLabel}>Remaining budget</Text>
+              <Text style={[styles.remainingAmount, { color: budgetColor }]}>
+                {money(budgetData.remaining)}
+              </Text>
+            </View>
+          </>
+        )}
 
         <Pressable
           style={styles.outlineButton}
           onPress={() => router.push("/budget")}
         >
-          <Text style={styles.outlineButtonText}>Manage Budget</Text>
+          <Text style={styles.outlineButtonText}>
+            {budgetData.status === "not_set"
+              ? "Set Monthly Budget"
+              : "Manage Budget"}
+          </Text>
         </Pressable>
       </View>
 
       {/* Expense Categories */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
-          <Text style={styles.sectionTitle}>Expense Categories</Text>
+          <View>
+            <Text style={styles.sectionTitle}>Expense Categories</Text>
+            <Text style={styles.mutedLabel}>Where your money goes</Text>
+          </View>
           <Text style={styles.monthTag}>{categoryBreakdown.month}</Text>
         </View>
 
@@ -426,15 +484,66 @@ export default function Index() {
         )}
       </View>
 
-      {/* Bottom History Button */}
-      <Pressable
-        style={styles.historyButton}
-        onPress={() => router.push("/history")}
-      >
-        <Text style={styles.historyButtonText}>View All Transactions →</Text>
-      </Pressable>
+      {/* Recent Transactions */}
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <View>
+            <Text style={styles.sectionTitle}>Recent Transactions</Text>
+            <Text style={styles.mutedLabel}>Your latest activity</Text>
+          </View>
 
-      <View style={{ height: 25 }} />
+          <Pressable onPress={() => router.push("/history")}>
+            <Text style={styles.seeAll}>See all →</Text>
+          </Pressable>
+        </View>
+
+        {recentTransactions.length === 0 ? (
+          <Text style={styles.emptyText}>
+            No transactions yet. Add your first transaction!
+          </Text>
+        ) : (
+          recentTransactions.map((item) => {
+            const color =
+              item.type === "income"
+                ? "#83B982"
+                : item.type === "expense"
+                  ? "#D98272"
+                  : "#79A9D6";
+
+            const sign =
+              item.type === "income"
+                ? "+"
+                : item.type === "expense"
+                  ? "-"
+                  : "→";
+
+            return (
+              <View key={item.id} style={styles.recentRow}>
+                <View style={styles.recentDetails}>
+                  <Text style={styles.categoryName}>
+                    {item.category || item.type}
+                  </Text>
+                  <Text style={styles.recentMeta}>
+                    {item.transaction_date?.slice(0, 10)}
+                    {item.note ? ` · ${item.note}` : ""}
+                  </Text>
+                </View>
+
+                <Text style={[styles.recentAmount, { color }]}>
+                  {sign}
+                  {money(Number(item.amount))}
+                </Text>
+              </View>
+            );
+          })
+        )}
+      </View>
+
+      <View style={styles.footer}>
+        <Text style={styles.footerText}>
+          POCKETTRACK · Your money, your control.
+        </Text>
+      </View>
     </ScrollView>
   );
 }
