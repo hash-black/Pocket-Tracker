@@ -24,6 +24,35 @@ export const styles = StyleSheet.create({
   loadingText: {
     color: "#E9E7D4",
   },
+
+  periodSelector: {
+    flexDirection: "row",
+    backgroundColor: "#252621",
+    borderRadius: 15,
+    padding: 5,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: "#33342D",
+    gap: 5,
+  },
+  periodButton: {
+    flex: 1,
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 11,
+  },
+  activePeriodButton: {
+    backgroundColor: "#83B982",
+  },
+  periodButtonText: {
+    color: "#A5A58D",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  activePeriodButtonText: {
+    color: "#151613",
+  },
   error: {
     color: "#D98272",
     textAlign: "center",
